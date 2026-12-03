@@ -1,0 +1,8 @@
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+test_hamafza.db
+.env
+app/static/uploads/*
+!app/static/uploads/.gitkeep

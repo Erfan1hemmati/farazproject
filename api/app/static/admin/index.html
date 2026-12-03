@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>پنل مدیریت فراز</title>
+  <link rel="stylesheet" href="./vendor/leaflet.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="login-screen" class="login-screen">
+    <div class="login-bg"></div>
+    <div class="login-card">
+      <div class="login-logo"><img src="./logo.png" alt="فراز" /></div>
+      <h1>پنل مدیریت فراز</h1>
+      <p>مدیریت کاربران، محتوا و گزارش‌های شهری در یک نگاه</p>
+      <form id="login-form" class="login-form">
+        <label for="login-password">رمز عبور پنل</label>
+        <input id="login-password" type="password" autocomplete="current-password" placeholder="رمز عبور را وارد کنید" required />
+        <button type="submit" class="btn btn-primary btn-block">ورود به پنل</button>
+      </form>
+      <div id="login-error" class="login-error"></div>
+      <div class="login-hint">رمز پیش‌فرض محلی: <b>faraz-admin</b></div>
+    </div>
+  </div>
+
+  <div id="app" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo"><img src="./logo.png" alt="فراز" /></div>
+        <div class="brand-text"><b>فراز</b><span>پنل مدیریت</span></div>
+      </div>
+      <nav class="nav">
+        <a href="#/dashboard" data-page="dashboard" class="nav-item">
+          <span class="nav-icon">▦</span><span>داشبورد</span>
+        </a>
+        <a href="#/users" data-page="users" class="nav-item">
+          <span class="nav-icon">◉</span><span>کاربران</span>
+        </a>
+        <a href="#/reports" data-page="reports" class="nav-item">
+          <span class="nav-icon">⌖</span><span>گزارش‌های شهری</span>
+        </a>
+        <a href="#/jobs" data-page="jobs" class="nav-item">
+          <span class="nav-icon">▤</span><span>فرصت‌های شغلی</span>
+        </a>
+        <a href="#/ideas" data-page="ideas" class="nav-item">
+          <span class="nav-icon">✦</span><span>ایده‌ها</span>
+        </a>
+        <a href="#/education" data-page="education" class="nav-item">
+          <span class="nav-icon">▣</span><span>آموزش</span>
+        </a>
+        <a href="#/news" data-page="news" class="nav-item">
+          <span class="nav-icon">◫</span><span>اخبار</span>
+        </a>
+        <a href="#/sources" data-page="sources" class="nav-item">
+          <span class="nav-icon">↗</span><span>منابع خبری</span>
+        </a>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="online-pill"><span class="online-dot"></span><span id="sidebar-online">آنلاین: —</span></div>
+        <button id="logout-btn" class="btn btn-ghost btn-block">خروج از پنل</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <button id="menu-toggle" class="menu-toggle" aria-label="منو">☰</button>
+          <div><h2 id="page-title">داشبورد</h2><p id="page-subtitle">نمای کلی اپلیکیشن</p></div>
+        </div>
+        <div class="topbar-actions">
+          <div class="online-pill"><span class="online-dot"></span><span id="top-online">آنلاین: —</span></div>
+          <button id="refresh-btn" class="btn btn-ghost" title="به‌روزرسانی">↻ به‌روزرسانی</button>
+          <div class="admin-chip"><span id="admin-name">مدیر</span><span class="admin-avatar">م</span></div>
+        </div>
+      </header>
+      <section id="page" class="page"></section>
+    </main>
+  </div>
+
+  <div id="modal-root" class="modal-root hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal">
+      <div class="modal-head"><h3 id="modal-title"></h3><button id="modal-close" class="icon-btn">×</button></div>
+      <form id="modal-form"><div id="modal-body" class="modal-body"></div><div class="modal-actions"><button type="button" id="modal-cancel" class="btn btn-ghost">انصراف</button><button type="submit" class="btn btn-primary" id="modal-submit">ذخیره</button></div></form>
+    </div>
+  </div>
+
+  <div id="toast-root" class="toast-root"></div>
+
+  <script src="./vendor/chart.umd.min.js"></script>
+  <script src="./vendor/leaflet.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
