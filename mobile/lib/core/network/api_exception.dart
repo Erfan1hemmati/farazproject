@@ -51,7 +51,9 @@ class ApiException implements Exception {
           : message;
     }
     if (status != null && status >= 500) {
-      message = 'سرور در حال حاضر پاسخگو نیست. کمی بعد تلاش کن.';
+      if (message == 'خطایی رخ داد. لطفاً دوباره تلاش کن.') {
+        message = 'سرور در حال حاضر پاسخگو نیست. کمی بعد تلاش کن.';
+      }
     }
     return ApiException(message,
         statusCode: status,

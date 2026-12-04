@@ -14,7 +14,9 @@ from app.routers import (
     admin,
     ai,
     auth,
+    bus,
     city,
+    driver,
     competitions,
     education,
     home,
@@ -23,11 +25,13 @@ from app.routers import (
     municipal,
     news,
     notifications,
+    payments,
     services,
     uploads,
     users,
 )
 from app.seed import seed
+from app.services.bus_simulation import simulate_buses_loop
 from app.services.job_ingest import refresh_jobs
 from app.services.news_ingest import refresh_news
 
@@ -66,10 +70,17 @@ async def lifespan(app: FastAPI):
 
     news_task = asyncio.create_task(_news_refresh_loop())
     jobs_task = asyncio.create_task(_jobs_refresh_loop())
+    simulation_task = (
+        asyncio.create_task(simulate_buses_loop())
+        if settings.demo_bus_simulation
+        else None
+    )
     try:
         yield
     finally:
-        for task in (news_task, jobs_task):
+        for task in (news_task, jobs_task, simulation_task):
+            if task is None:
+                continue
             task.cancel()
             try:
                 await task
@@ -122,6 +133,9 @@ for router in (
     uploads.router,
     admin.router,
     municipal.router,
+    bus.router,
+    driver.router,
+    payments.router,
 ):
     app.include_router(router, prefix=api)
 

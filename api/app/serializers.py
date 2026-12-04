@@ -72,6 +72,7 @@ def course_out(course: m.Course, *, enrolled: bool = False, progress: int = 0) -
         description=course.description,
         objectives=list(course.objectives or []),
         price_label=course.price_label,
+        price_toman=course.price_toman,
         is_free=course.is_free,
         lessons=[s.LessonOut.model_validate(lesson) for lesson in (course.lessons or [])],
         enrolled=enrolled,

@@ -243,15 +243,6 @@ class _Content extends ConsumerWidget {
                             onTap: () => context.push('/education'),
                           ),
                           (
-                            title: 'AI',
-                            icon: Icons.auto_awesome_rounded,
-                            colors: const [
-                              Color(0xFF13B9FF),
-                              Color(0xFF246BFE)
-                            ],
-                            onTap: () => context.go('/ai'),
-                          ),
-                          (
                             title: 'ایده‌پردازی',
                             icon: Icons.lightbulb_rounded,
                             colors: const [
@@ -276,7 +267,16 @@ class _Content extends ConsumerWidget {
                               Color(0xFF0D9488),
                               Color(0xFF22D3EE)
                             ],
-                            onTap: () => context.go('/city'),
+                            onTap: () => context.push('/city'),
+                          ),
+                          (
+                            title: 'حمل‌ونقل',
+                            icon: Icons.directions_bus_rounded,
+                            colors: const [
+                              Color(0xFF13B9FF),
+                              Color(0xFF246BFE)
+                            ],
+                            onTap: () => context.go('/transport'),
                           ),
                         ];
                         final tileWidth = (constraints.maxWidth - 16) / 3;

@@ -237,6 +237,10 @@ img { max-width: 100%; }
 .stat-card:nth-child(6) { color: var(--danger); } .stat-card:nth-child(6) .stat-icon { background: linear-gradient(135deg, #e11d48, #fb7185); }
 .stat-card:nth-child(7) { color: #7c3aed; } .stat-card:nth-child(7) .stat-icon { background: linear-gradient(135deg, #7c3aed, #a78bfa); }
 .stat-card:nth-child(8) { color: #0891b2; } .stat-card:nth-child(8) .stat-icon { background: linear-gradient(135deg, #0891b2, #22d3ee); }
+.stat-card:nth-child(9) { color: #16a34a; } .stat-card:nth-child(9) .stat-icon { background: linear-gradient(135deg, #16a34a, #34d399); }
+.stat-card:nth-child(10) { color: #e11d48; } .stat-card:nth-child(10) .stat-icon { background: linear-gradient(135deg, #e11d48, #fb7185); }
+.stat-card[data-key="revenue-today"] { color: #16a34a; } .stat-card[data-key="revenue-today"] .stat-icon { background: linear-gradient(135deg, #16a34a, #34d399); }
+.stat-card[data-key="revenue-month"] { color: #0d9488; } .stat-card[data-key="revenue-month"] .stat-icon { background: linear-gradient(135deg, #0d9488, #22d3ee); }
 
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 0; }
@@ -365,6 +369,13 @@ tbody tr:last-child td { border-bottom: none; }
 .nowrap { white-space: nowrap; }
 .source-list { display: grid; gap: 8px; }
 .source-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; font-size: 11.5px; }
+
+
+.top-course-list { display: grid; gap: 12px; }
+.top-course-row { display: grid; gap: 6px; }
+.top-course-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11.5px; }
+.progress { height: 7px; border-radius: 999px; background: #eef2fa; overflow: hidden; }
+.progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--success), #34d399); }
 
 @media (max-width: 1180px) {
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

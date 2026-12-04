@@ -14,14 +14,9 @@ class AppShell extends StatelessWidget {
     _NavSpec(
         icon: Icons.home_outlined, active: Icons.home_rounded, label: 'خانه'),
     _NavSpec(
-        icon: Icons.location_city_outlined,
-        active: Icons.location_city_rounded,
-        label: 'شهر من'),
-    _NavSpec(
-        icon: Icons.auto_awesome_outlined,
-        active: Icons.auto_awesome,
-        label: 'AI',
-        accent: true),
+        icon: Icons.directions_bus_outlined,
+        active: Icons.directions_bus_rounded,
+        label: 'حمل‌ونقل'),
     _NavSpec(
         icon: Icons.person_outline_rounded,
         active: Icons.person_rounded,
@@ -102,13 +97,11 @@ class _NavSpec {
     required this.icon,
     required this.active,
     required this.label,
-    this.accent = false,
   });
 
   final IconData icon;
   final IconData active;
   final String label;
-  final bool accent;
 }
 
 class _NavItem extends StatelessWidget {
@@ -125,30 +118,11 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final accent = spec.accent;
-    final softAccent = accent && !selected;
-
-    final gradientColors = selected || accent
-        ? accent
-            ? const [
-                BrandColors.electric,
-                BrandColors.blue,
-                BrandColors.accentBlue
-              ]
-            : [c.primary, c.accentBlue]
+    final gradientColors = selected
+        ? [c.primary, c.accentBlue]
         : const [Colors.transparent, Colors.transparent];
-
-    final iconColor = selected
-        ? Colors.white
-        : softAccent
-            ? c.electric
-            : c.textTertiary;
-
-    final labelColor = selected
-        ? c.primary
-        : accent
-            ? c.electric
-            : c.textTertiary;
+    final iconColor = selected ? Colors.white : c.textTertiary;
+    final labelColor = selected ? c.primary : c.textTertiary;
 
     return InkWell(
       borderRadius: AppRadius.r22,
@@ -166,12 +140,7 @@ class _NavItem extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topRight,
                 end: Alignment.bottomLeft,
-                colors: softAccent
-                    ? [
-                        BrandColors.electric.withValues(alpha: 0.14),
-                        BrandColors.accentBlue.withValues(alpha: 0.14),
-                      ]
-                    : gradientColors,
+                colors: gradientColors,
               ),
               borderRadius: AppRadius.pillR,
               boxShadow: selected

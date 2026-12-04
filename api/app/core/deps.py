@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import decode_access_token
-from app.models import User
+from app.models import BusDriver, User
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -44,5 +44,30 @@ def require_roles(*roles: str):
     return _guard
 
 
+async def get_current_driver(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> BusDriver:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="برای ورود راننده باید احراز هویت شوی.")
+    try:
+        payload = decode_access_token(credentials.credentials)
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="نشست راننده منقضی شده است.")
+    except jwt.PyJWTError:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="توکن راننده معتبر نیست.")
+    if payload.get("type") != "access" or payload.get("role") != "bus_driver":
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="این توکن مخصوص راننده نیست.")
+    driver = await db.get(BusDriver, payload.get("sub"))
+    if driver is None or not driver.is_active:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="حساب راننده در دسترس نیست.")
+    if int(payload.get("dv", -1)) != driver.token_version:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="نشست راننده باطل شده است.")
+    request.state.driver = driver
+    return driver
+
+
 CurrentUser = Annotated[User, Depends(get_current_user)]
+CurrentDriver = Annotated[BusDriver, Depends(get_current_driver)]
 DbSession = Annotated[AsyncSession, Depends(get_db)]

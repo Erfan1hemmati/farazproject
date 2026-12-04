@@ -28,6 +28,7 @@ dependencies:
   web_socket_channel: ^3.0.2
   video_player: ^2.11.1
   share_plus: ^13.3.1
+  tapsell_plus: ^2.3.2
 
 dev_dependencies:
   flutter_test:

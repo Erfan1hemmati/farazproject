@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/realtime_service.dart';
 import '../../core/storage/local_store.dart';
 import 'app_providers.dart';
+import 'bus_providers.dart';
 import 'home_providers.dart';
 import 'notifications_providers.dart';
 
@@ -12,6 +13,9 @@ final realtimeServiceProvider = Provider<RealtimeService>((ref) {
   final tokens = ref.watch(tokenStoreProvider);
   final service = RealtimeService(
     onEvent: (event) {
+      if (event['type'] == 'bus_location') {
+        ref.invalidate(busLiveProvider);
+      }
       if (event['type'] == 'notification' || event['type'] == 'report_status') {
         ref.invalidate(unreadCountProvider);
         ref.invalidate(notificationsControllerProvider);

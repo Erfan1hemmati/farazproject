@@ -215,17 +215,23 @@ class LessonModel {
   const LessonModel({
     required this.id,
     required this.title,
+    this.description = '',
+    this.videoUrl,
     this.durationMinutes = 0,
     this.isPreview = false,
   });
   final String id;
   final String title;
+  final String description;
+  final String? videoUrl;
   final int durationMinutes;
   final bool isPreview;
 
   factory LessonModel.fromJson(Map<String, dynamic> j) => LessonModel(
         id: _s(j['id']),
         title: _s(j['title']),
+        description: _s(j['description']),
+        videoUrl: j['video_url']?.toString(),
         durationMinutes: _i(j['duration_minutes']),
         isPreview: _b(j['is_preview']),
       );
@@ -251,6 +257,7 @@ class CourseModel {
     this.progress = 0,
     this.isFree = true,
     this.priceLabel = 'رایگان',
+    this.priceToman = 0,
   });
 
   final String id;
@@ -271,6 +278,7 @@ class CourseModel {
   final int progress;
   final bool isFree;
   final String priceLabel;
+  final int priceToman;
 
   factory CourseModel.fromJson(Map<String, dynamic> j) => CourseModel(
         id: _s(j['id']),
@@ -291,6 +299,7 @@ class CourseModel {
         progress: _i(j['progress']),
         isFree: _b(j['is_free'], true),
         priceLabel: _s(j['price_label'], 'رایگان'),
+        priceToman: _i(j['price_toman']),
       );
 }
 
@@ -795,6 +804,183 @@ class OtpChallenge {
         devCode: j['dev_code']?.toString(),
         expiresIn: _i(j['expires_in'], 120),
         isNewUser: _b(j['is_new_user']),
+      );
+}
+
+class LiveBusStopModel {
+  const LiveBusStopModel(
+      {required this.name, required this.lat, required this.lng});
+  final String name;
+  final double lat;
+  final double lng;
+
+  factory LiveBusStopModel.fromJson(Map<String, dynamic> j) => LiveBusStopModel(
+        name: _s(j['name'], 'ایستگاه'),
+        lat: _d(j['lat']),
+        lng: _d(j['lng']),
+      );
+}
+
+class LiveBusRouteModel {
+  const LiveBusRouteModel({
+    required this.id,
+    required this.name,
+    required this.number,
+    this.color = '',
+    this.geometry = const [],
+    this.stops = const [],
+  });
+
+  final String id;
+  final String name;
+  final String number;
+  final String color;
+  final List<List<double>> geometry;
+  final List<LiveBusStopModel> stops;
+
+  factory LiveBusRouteModel.fromJson(Map<String, dynamic> j) =>
+      LiveBusRouteModel(
+        id: _s(j['id']),
+        name: _s(j['name']),
+        number: _s(j['number']),
+        color: _s(j['color']),
+        geometry: (j['geometry'] as List? ?? const [])
+            .whereType<List>()
+            .map((point) => point.map((value) => _d(value)).toList())
+            .where((point) => point.length >= 2)
+            .toList(),
+        stops: (j['stops'] as List? ?? const [])
+            .whereType<Map>()
+            .map((stop) =>
+                LiveBusStopModel.fromJson(Map<String, dynamic>.from(stop)))
+            .where((stop) => stop.lat != 0 && stop.lng != 0)
+            .toList(),
+      );
+}
+
+class LiveBusModel {
+  const LiveBusModel({
+    required this.busId,
+    required this.licensePlate,
+    this.color = '',
+    this.model = '',
+    this.driverName = '',
+    this.route,
+    this.latitude = 0,
+    this.longitude = 0,
+    this.accuracy,
+    this.speed,
+    this.heading,
+    this.lastUpdateAt,
+    this.recordedAt,
+    this.ageSeconds,
+    this.status = 'stale',
+  });
+
+  final String busId;
+  final String licensePlate;
+  final String color;
+  final String model;
+  final String driverName;
+  final LiveBusRouteModel? route;
+  final double latitude;
+  final double longitude;
+  final double? accuracy;
+  final double? speed;
+  final double? heading;
+  final DateTime? lastUpdateAt;
+  final DateTime? recordedAt;
+  final int? ageSeconds;
+  final String status;
+
+  factory LiveBusModel.fromJson(Map<String, dynamic> j) => LiveBusModel(
+        busId: _s(j['bus_id'], _s(j['id'])),
+        licensePlate: _s(j['license_plate']),
+        color: _s(j['color']),
+        model: _s(j['model']),
+        driverName: _s(j['driver_name']),
+        route: j['route'] is Map
+            ? LiveBusRouteModel.fromJson(
+                Map<String, dynamic>.from(j['route'] as Map))
+            : null,
+        latitude: _d(j['latitude']),
+        longitude: _d(j['longitude']),
+        accuracy: j['accuracy'] == null ? null : _d(j['accuracy']),
+        speed: j['speed'] == null ? null : _d(j['speed']),
+        heading: j['heading'] == null ? null : _d(j['heading']),
+        lastUpdateAt: _dt(j['last_update_at']),
+        recordedAt: _dt(j['recorded_at']),
+        ageSeconds:
+            j['age_seconds'] is num ? (j['age_seconds'] as num).toInt() : null,
+        status: _s(j['status'], 'stale'),
+      );
+}
+
+class LiveBusData {
+  const LiveBusData({
+    this.buses = const [],
+    this.routes = const [],
+    this.serverTime,
+  });
+
+  final List<LiveBusModel> buses;
+  final List<LiveBusRouteModel> routes;
+  final DateTime? serverTime;
+
+  factory LiveBusData.fromJson(Map<String, dynamic> j) => LiveBusData(
+        buses: _objList(j['buses'], LiveBusModel.fromJson),
+        routes: _objList(j['routes'], LiveBusRouteModel.fromJson),
+        serverTime: _dt(j['server_time']),
+      );
+}
+
+class CoursePurchaseModel {
+  const CoursePurchaseModel({
+    required this.paymentId,
+    required this.status,
+    this.paymentUrl,
+    this.amountToman = 0,
+    this.amountRial = 0,
+    this.enrolled = false,
+  });
+
+  final String? paymentId;
+  final String status;
+  final String? paymentUrl;
+  final int amountToman;
+  final int amountRial;
+  final bool enrolled;
+
+  factory CoursePurchaseModel.fromJson(Map<String, dynamic> j) =>
+      CoursePurchaseModel(
+        paymentId: j['payment_id']?.toString(),
+        status: _s(j['status']),
+        paymentUrl: j['payment_url']?.toString(),
+        amountToman: _i(j['amount_toman']),
+        amountRial: _i(j['amount_rial']),
+        enrolled: _b(j['enrolled']),
+      );
+}
+
+class PaymentStatusModel {
+  const PaymentStatusModel({
+    required this.paymentId,
+    required this.status,
+    this.enrolled = false,
+    this.refId,
+  });
+
+  final String paymentId;
+  final String status;
+  final bool enrolled;
+  final String? refId;
+
+  factory PaymentStatusModel.fromJson(Map<String, dynamic> j) =>
+      PaymentStatusModel(
+        paymentId: _s(j['payment_id']),
+        status: _s(j['status']),
+        enrolled: _b(j['enrolled']),
+        refId: j['ref_id']?.toString(),
       );
 }
 

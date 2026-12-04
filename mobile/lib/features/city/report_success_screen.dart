@@ -184,7 +184,8 @@ class ReportSuccessScreen extends StatelessWidget {
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
-                    onPressed: () => context.go('/city'),
+                    onPressed: () =>
+                        context.canPop() ? context.pop() : context.go('/city'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white,
                       side: BorderSide(

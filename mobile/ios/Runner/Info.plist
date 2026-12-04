@@ -66,5 +66,15 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>برای نمایش اتوبوس شما روی نقشه زنده و ارسال موقعیت در حین رانندگی به موقعیت مکانی نیاز است.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>برای ارسال موقعیت اتوبوس در پس‌زمینه و زمانی که صفحه خاموش است، دسترسی همیشگی به موقعیت لازم است.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>برای ارسال موقعیت اتوبوس در پس‌زمینه به دسترسی همیشگی به موقعیت نیاز است.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 </dict>
 </plist>

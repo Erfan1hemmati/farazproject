@@ -72,6 +72,22 @@ def create_access_token(user_id: str, role: str) -> tuple[str, int]:
     return token, int(settings.access_token_ttl_minutes * 60)
 
 
+def create_driver_token(driver_id: str, token_version: int) -> tuple[str, int]:
+    now = utcnow()
+    expires = now + timedelta(minutes=settings.access_token_ttl_minutes)
+    payload = {
+        "sub": driver_id,
+        "role": "bus_driver",
+        "type": "access",
+        "dv": token_version,
+        "jti": secrets.token_urlsafe(9),
+        "iat": int(now.timestamp()),
+        "exp": int(expires.timestamp()),
+    }
+    token = jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+    return token, int(settings.access_token_ttl_minutes * 60)
+
+
 def decode_access_token(token: str) -> dict:
     return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
 

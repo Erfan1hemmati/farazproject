@@ -137,6 +137,8 @@ class ToggleOut(BaseModel):
 class LessonOut(OrmModel):
     id: str
     title: str
+    description: str = ""
+    video_url: str | None = None
     duration_minutes: int = 0
     is_preview: bool = False
 
@@ -156,6 +158,7 @@ class CourseOut(OrmModel):
     description: str = ""
     objectives: list[str] = []
     price_label: str = "رایگان"
+    price_toman: int = 0
     is_free: bool = True
     lessons: list[LessonOut] = []
     enrolled: bool = False

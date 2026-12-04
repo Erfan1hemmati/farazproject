@@ -107,6 +107,17 @@ class CatalogRepository {
     return Paginated.fromJson(data, VideoModel.fromJson).items;
   }
 
+  // -------------------------------------------------------------- PAYMENTS
+  Future<CoursePurchaseModel> purchaseCourse(String courseId) async {
+    final data = _map(await _api.post('/payments/courses/$courseId'));
+    return CoursePurchaseModel.fromJson(data);
+  }
+
+  Future<PaymentStatusModel> paymentStatus(String paymentId) async {
+    final data = await _api.getMap('/payments/$paymentId');
+    return PaymentStatusModel.fromJson(data);
+  }
+
   // ----------------------------------------------------------------- IDEAS
   Future<Paginated<IdeaModel>> ideas({
     int page = 1,
@@ -218,6 +229,12 @@ class CatalogRepository {
 
   Future<NewsModel> newsItem(String id) async =>
       NewsModel.fromJson(await _api.getMap('/news/$id'));
+
+  // ------------------------------------------------------------- LIVE BUS
+  Future<LiveBusData> liveBuses() async {
+    final data = await _api.getMap('/bus/live');
+    return LiveBusData.fromJson(data);
+  }
 
   // --------------------------------------------------------- NOTIFICATIONS
   Future<List<AppNotification>> notifications() async {

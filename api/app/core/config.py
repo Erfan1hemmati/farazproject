@@ -59,6 +59,21 @@ class Settings(BaseSettings):
     admin_panel_password: str = "faraz-admin"
     municipal_panel_password: str = "faraz-municipal"
 
+    # Live bus tracking (can be tuned per deployment)
+    driver_location_interval_seconds: int = 5
+    driver_location_distance_filter_meters: int = 10
+    bus_live_window_seconds: int = 900
+    driver_route_tolerance_meters: float = 500.0
+    demo_bus_simulation: bool = True
+    demo_bus_simulation_interval_seconds: int = 3
+    demo_bus_speed_kmh: float = 18.0
+
+    # Payments (Zarinpal)
+    zarinpal_merchant_id: str = "dc6cdc8f-928e-4a26-a274-d0c2e44e940d"
+    zarinpal_base_url: str = "https://payment.zarinpal.com"
+    zarinpal_callback_url: str = ""
+    public_base_url: str = "http://localhost:8001"
+
     @property
     def cors_origin_list(self) -> list[str]:
         values = [o.strip() for o in self.cors_origins.split(",") if o.strip()]

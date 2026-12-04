@@ -26,6 +26,8 @@ const PAGE_META = {
   jobs: ['فرصت‌های شغلی', 'ثبت و مدیریت موقعیت‌های شغلی'],
   ideas: ['ایده‌ها', 'بررسی و مدیریت ایده‌های کاربران'],
   education: ['آموزش', 'مدیریت دوره‌ها و مقالات'],
+  payments: ['پرداخت‌ها', 'درآمد و تراکنش‌های خرید دوره'],
+  notifications: ['اعلان‌ها', 'ارسال پیام و اعلان به کاربران'],
   news: ['اخبار', 'مدیریت اخبار و محتوا'],
   sources: ['منابع خبری', 'افزودن و حذف منابع'],
 };
@@ -72,6 +74,29 @@ function fmtDate(value) {
 }
 function shortDate(value) {
   try { return new Date(value).toLocaleDateString('fa-IR', { month: 'short', day: 'numeric' }); } catch { return value; }
+}
+function daysSince(value) {
+  if (!value) return 0;
+  const diff = Date.now() - new Date(value).getTime();
+  return Number.isFinite(diff) ? Math.max(0, Math.floor(diff / 86400000)) : 0;
+}
+function isOverdueReport(report) {
+  return report && report.status !== 'resolved' && daysSince(report.created_at) >= 7;
+}
+function csvCell(value) {
+  const text = String(value ?? '').replace(/\r?\n/g, ' ');
+  return `"${text.replace(/"/g, '""')}"`;
+}
+function downloadCsv(filename, rows) {
+  const content = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\n');
+  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 function statusBadge(status) {
   return `<span class="badge ${STATUS_CLASS[status] || 'gray'}">${esc(STATUS_LABELS[status] || status)}</span>`;
@@ -223,6 +248,8 @@ async function route(force = false) {
     if (page === 'jobs') await renderJobs();
     if (page === 'ideas') await renderIdeas();
     if (page === 'education') await renderEducation();
+    if (page === 'payments') await renderPayments();
+    if (page === 'notifications') await renderNotifications();
     if (page === 'news') await renderNews();
     if (page === 'sources') await renderSources();
     $('#page').dataset.ready = '1';
@@ -261,6 +288,7 @@ function svgIcon(name) {
     news: '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Z"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8z"/>',
     courses: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
     articles: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>',
+    revenue: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 .8-3 2.1c0 3.5 6 1.3 6 4.8 0 1.3-1.3 2.1-3 2.1s-3-1.1-3-2.5"/>',
   };
   return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icons[name] || ''}</svg>`;
 }
@@ -279,6 +307,8 @@ async function renderDashboard() {
     ['news', 'اخبار', totals.news, 'news'],
     ['courses', 'دوره‌ها', totals.courses, 'courses'],
     ['articles', 'مقالات', totals.articles, 'articles'],
+    ['revenue-today', 'درآمد امروز (تومان)', stats.payments?.revenue_today_toman || 0, 'revenue'],
+    ['revenue-month', 'درآمد این ماه (تومان)', stats.payments?.revenue_month_toman || 0, 'revenue'],
   ];
   $('#page').innerHTML = `
     <div class="grid stats-grid">
@@ -454,7 +484,9 @@ async function renderReports() {
       <div class="toolbar">
         <div class="search"><input id="report-search" placeholder="جستجو در عنوان، کد پیگیری یا آدرس..." /></div>
         <select id="report-status"><option value="all">همه وضعیت‌ها</option>${Object.entries(STATUS_LABELS).map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}</select>
+        <select id="report-category"><option value="all">همه دسته‌ها</option>${[...new Set(state.reports.map((report) => report.category).filter(Boolean))].sort().map((category) => `<option value="${esc(category)}">${esc(category)}</option>`).join('')}</select>
         <span class="badge gray" id="report-count"></span>
+        <button class="btn btn-ghost" id="report-export">خروجی CSV</button>
       </div>
       <div class="panel-body">
         <div class="reports-grid">
@@ -468,27 +500,46 @@ async function renderReports() {
     <div class="panel" id="report-detail-panel" style="display:none"></div>`;
 
   initReportMap();
+  let visibleReports = [];
   const draw = () => {
     const search = $('#report-search').value.trim().toLowerCase();
     const status = $('#report-status').value;
+    const category = $('#report-category').value;
     const filtered = state.reports.filter((report) => {
       const matchSearch = !search || `${report.title} ${report.tracking_code} ${report.address} ${report.description}`.toLowerCase().includes(search);
       const matchStatus = status === 'all' || report.status === status;
-      return matchSearch && matchStatus;
+      const matchCategory = category === 'all' || report.category === category;
+      return matchSearch && matchStatus && matchCategory;
     });
+    visibleReports = filtered;
     $('#report-count').textContent = `${num(filtered.length)} گزارش`;
-    $('#report-list').innerHTML = filtered.map((report) => `
+    $('#report-list').innerHTML = filtered.map((report) => {
+      const overdue = isOverdueReport(report);
+      return `
       <div class="report-item ${state.selectedReport?.id === report.id ? 'active' : ''}" data-report="${report.id}">
-        <h4>${esc(report.title)}</h4>
+        <h4>${esc(report.title)} ${overdue ? `<span class="badge red">${num(daysSince(report.created_at))} روز معوق</span>` : ''}</h4>
         <p>${esc(report.category)} · ${esc(report.address || 'بدون آدرس')}</p>
         <div style="margin-top:5px;display:flex;justify-content:space-between;align-items:center"><span class="cell-sub" dir="ltr">${esc(report.tracking_code)}</span>${statusBadge(report.status)}</div>
-      </div>`).join('') || '<div class="empty">گزارشی پیدا نشد.</div>';
+      </div>`;
+    }).join('') || '<div class="empty">گزارشی پیدا نشد.</div>';
     $$('[data-report]', $('#report-list')).forEach((el) => el.addEventListener('click', () => selectReport(el.dataset.report)));
     drawReportMarkers(filtered);
   };
   draw();
   $('#report-search').addEventListener('input', draw);
   $('#report-status').addEventListener('change', draw);
+  $('#report-category').addEventListener('change', draw);
+  $('#report-export').addEventListener('click', () => {
+    const rows = [['کد پیگیری', 'عنوان', 'دسته', 'آدرس', 'ثبت‌کننده', 'موبایل', 'وضعیت', 'تاریخ ثبت', 'روز باز']];
+    visibleReports.forEach((report) => rows.push([
+      report.tracking_code, report.title, report.category, report.address || '',
+      report.author?.full_name || '', report.author?.mobile || '',
+      STATUS_LABELS[report.status] || report.status, fmtDate(report.created_at),
+      report.status === 'resolved' ? 0 : daysSince(report.created_at),
+    ]));
+    downloadCsv(`faraz-reports-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+    toast('خروجی گزارش‌ها آماده شد.');
+  });
 }
 
 function initReportMap() {
@@ -703,12 +754,12 @@ async function renderCoursesTab() {
   const courses = result.items || [];
   $('#edu-content').innerHTML = `
     <div class="toolbar"><div class="search"><input id="course-search" placeholder="جستجوی دوره..." /></div><button class="btn btn-primary" id="course-new">+ دوره جدید</button></div>
-    <div class="table-wrap"><table><thead><tr><th>دوره</th><th>مدرس</th><th>سطح</th><th>وضعیت</th><th>تاریخ</th><th>عملیات</th></tr></thead><tbody id="courses-body"></tbody></table></div>`;
+    <div class="table-wrap"><table><thead><tr><th>دوره</th><th>مدرس</th><th>سطح</th><th>درس‌ها</th><th>وضعیت</th><th>تاریخ</th><th>عملیات</th></tr></thead><tbody id="courses-body"></tbody></table></div>`;
   const draw = () => {
     const search = $('#course-search').value.trim().toLowerCase();
     const filtered = courses.filter((course) => !search || `${course.title} ${course.instructor} ${course.category}`.toLowerCase().includes(search));
     $('#courses-body').innerHTML = filtered.map((course) => `
-      <tr><td><div class="cell-title">${esc(course.title)}</div><div class="cell-sub">${esc(course.category || '')}</div></td><td>${esc(course.instructor || '—')}</td><td>${esc(course.level || '—')}</td><td>${activeBadge(course.is_active)}</td><td class="nowrap">${fmtDate(course.created_at)}</td><td><div class="cell-actions"><button class="btn btn-ghost btn-sm" data-edit="${course.id}">ویرایش</button><button class="btn btn-danger btn-sm" data-delete="${course.id}">حذف</button></div></td></tr>`).join('') || '<tr><td colspan="6"><div class="empty">دوره‌ای پیدا نشد.</div></td></tr>';
+      <tr><td><div class="cell-title">${esc(course.title)}</div><div class="cell-sub">${esc(course.category || '')} · ${course.price_toman > 0 ? num(course.price_toman) + ' تومان' : 'رایگان'}</div></td><td>${esc(course.instructor || '—')}</td><td>${esc(course.level || '—')}</td><td>${num((course.lessons || []).length)}</td><td>${activeBadge(course.is_active)}</td><td class="nowrap">${fmtDate(course.created_at)}</td><td><div class="cell-actions"><button class="btn btn-ghost btn-sm" data-edit="${course.id}">ویرایش</button><button class="btn btn-danger btn-sm" data-delete="${course.id}">حذف</button></div></td></tr>`).join('') || '<tr><td colspan="7"><div class="empty">دوره‌ای پیدا نشد.</div></td></tr>';
     $$('[data-edit]', $('#courses-body')).forEach((button) => button.addEventListener('click', () => editCourse(courses.find((course) => course.id === button.dataset.edit))));
     $$('[data-delete]', $('#courses-body')).forEach((button) => button.addEventListener('click', () => deleteEntity('course', button.dataset.delete)));
   };
@@ -725,21 +776,41 @@ const COURSE_FIELDS = [
   { name: 'duration_minutes', label: 'مدت (دقیقه)', type: 'number' },
   { name: 'rating', label: 'امتیاز', type: 'number', step: '0.1' },
   { name: 'students_count', label: 'تعداد دانشجو', type: 'number' },
-  { name: 'price_label', label: 'قیمت', default: 'رایگان' },
+  { name: 'price_toman', label: 'قیمت (تومان — ۰ یعنی رایگان)', type: 'number', default: 0 },
+  { name: 'price_label', label: 'برچسب قیمت (اختیاری)', default: 'رایگان' },
   { name: 'cover_image_url', label: 'لینک تصویر', type: 'url' },
   { name: 'description', label: 'توضیحات', type: 'textarea', full: true },
   { name: 'instructor_bio', label: 'درباره مدرس', type: 'textarea', full: true },
   { name: 'objectives', label: 'اهداف (هر خط یک مورد)', type: 'textarea', list: true, full: true },
-  { name: 'is_free', label: 'رایگان', type: 'checkbox', default: true },
+  { name: 'lessons', label: 'سرفصل‌ها و ویدیوها (هر خط: عنوان | لینک ویدیو | مدت دقیقه | پیش‌نمایش بله/خیر)', type: 'textarea', full: true, placeholder: 'مثلاً: مقدمه دوره | https://example.com/intro.mp4 | 8 | بله' },
   { name: 'is_active', label: 'نمایش در اپ', type: 'checkbox', default: true },
 ];
 
 function editCourse(course) {
+  const lessonText = (course?.lessons || [])
+    .map((lesson) => [lesson.title, lesson.video_url || '', lesson.duration_minutes || 0, lesson.is_preview ? 'بله' : 'خیر'].join(' | '))
+    .join('\n');
   openFormModal({
     title: course ? 'ویرایش دوره' : 'دوره جدید',
     fields: COURSE_FIELDS,
-    values: course || {},
+    values: { ...(course || {}), lessons: lessonText },
     onSubmit: async (data) => {
+      const lessons = String(data.lessons || '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const [title, videoUrl, duration, preview] = line.split('|').map((part) => part.trim());
+          return {
+            title: title || '',
+            video_url: videoUrl || null,
+            duration_minutes: Number(duration) || 0,
+            is_preview: ['بله', 'بلی', 'true', '1', 'yes'].includes((preview || '').toLowerCase()),
+            description: '',
+          };
+        })
+        .filter((lesson) => lesson.title);
+      data.lessons = lessons;
       if (course) await api(`/admin/courses/${course.id}`, { method: 'PATCH', body: JSON.stringify(data) });
       else await api('/admin/courses', { method: 'POST', body: JSON.stringify(data) });
       toast(course ? 'دوره ویرایش شد.' : 'دوره اضافه شد.');
@@ -790,6 +861,179 @@ function editArticle(article) {
       toast(article ? 'مقاله ویرایش شد.' : 'مقاله اضافه شد.');
       await renderArticlesTab();
     },
+  });
+}
+
+
+/* -------------------------------------------------------------- payments */
+function paymentBadge(status) {
+  if (status === 'paid') return '<span class="badge green">پرداخت‌شده</span>';
+  if (status === 'pending') return '<span class="badge amber">در انتظار</span>';
+  if (status === 'failed') return '<span class="badge red">ناموفق</span>';
+  return `<span class="badge gray">${esc(status)}</span>`;
+}
+
+async function renderPayments() {
+  loadingPage();
+  const result = await api('/admin/payments?page_size=100');
+  const payments = result.items || [];
+  const summary = result.summary || {};
+  const topCourses = result.top_courses || [];
+  const topRevenue = Math.max(...topCourses.map((course) => Number(course.revenue_toman || 0)), 1);
+  $('#page').innerHTML = `
+    <div class="grid stats-grid">
+      <div class="stat-card" style="color:#16a34a"><div class="stat-icon" style="background:linear-gradient(135deg,#16a34a,#34d399)">$</div><div class="stat-body"><b>${num(summary.revenue_toman || 0)}</b><span>درآمد کل (تومان)</span></div></div>
+      <div class="stat-card" style="color:#2563eb"><div class="stat-icon" style="background:linear-gradient(135deg,#2563eb,#3b82f6)">↗</div><div class="stat-body"><b>${num(summary.revenue_month_toman || 0)}</b><span>درآمد این ماه</span></div></div>
+      <div class="stat-card" style="color:#0d9488"><div class="stat-icon" style="background:linear-gradient(135deg,#0d9488,#22d3ee)">✓</div><div class="stat-body"><b>${num(summary.paid_count || 0)}</b><span>پرداخت موفق · میانگین ${num(summary.avg_ticket_toman || 0)}</span></div></div>
+      <div class="stat-card" style="color:#f59e0b"><div class="stat-icon" style="background:linear-gradient(135deg,#f59e0b,#fbbf24)">…</div><div class="stat-body"><b>${num(summary.pending_count || 0)}</b><span>در انتظار پرداخت · امروز ${num(summary.revenue_today_toman || 0)}</span></div></div>
+    </div>
+    <div class="grid chart-grid">
+      <div class="panel"><div class="panel-head"><div><h3>روند درآمد</h3><p>۷ روز اخیر · تومان</p></div></div><div class="panel-body"><div class="chart-box"><canvas id="revenue-chart"></canvas></div></div></div>
+      <div class="panel"><div class="panel-head"><div><h3>پرفروش‌ترین دوره‌ها</h3><p>بر اساس درآمد پرداخت‌شده</p></div></div><div class="panel-body"><div class="top-course-list">${topCourses.map((course) => `<div class="top-course-row"><div class="top-course-head"><span class="cell-title">${esc(course.title)}</span><span class="cell-sub">${num(course.revenue_toman)} تومان · ${num(course.paid_count)} خرید</span></div><div class="progress"><span style="width:${Math.max(4, Math.round((Number(course.revenue_toman || 0) / topRevenue) * 100))}%"></span></div></div>`).join('') || '<div class="empty">پرداخت موفقی ثبت نشده.</div>'}</div></div></div>
+    </div>
+    <div class="panel">
+      <div class="toolbar">
+        <div class="search"><input id="payment-search" placeholder="جستجوی نام، موبایل یا دوره..." /></div>
+        <select id="payment-status"><option value="all">همه وضعیت‌ها</option><option value="paid">پرداخت‌شده</option><option value="pending">در انتظار</option><option value="failed">ناموفق</option></select>
+        <button class="btn btn-ghost" id="payment-export">خروجی CSV</button>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>کاربر</th><th>دوره</th><th>مبلغ</th><th>وضعیت</th><th>کد پیگیری</th><th>تاریخ</th></tr></thead><tbody id="payments-body"></tbody></table></div>
+      <div class="pager"><span>${num(result.total)} تراکنش</span></div>
+    </div>`;
+  drawRevenueChart(result.revenue_series || []);
+  let visiblePayments = [];
+  const draw = () => {
+    const search = $('#payment-search').value.trim().toLowerCase();
+    const status = $('#payment-status').value;
+    const filtered = payments.filter((p) => {
+      const text = `${p.user?.full_name || ''} ${p.user?.mobile || ''} ${p.course?.title || ''}`.toLowerCase();
+      return (!search || text.includes(search)) && (status === 'all' || p.status === status);
+    });
+    visiblePayments = filtered;
+    $('#payments-body').innerHTML = filtered.map((p) => `
+      <tr>
+        <td><div class="cell-title">${esc(p.user?.full_name || '—')}</div><div class="cell-sub" dir="ltr">${esc(p.user?.mobile || '')}</div></td>
+        <td>${esc(p.course?.title || '—')}</td>
+        <td><b>${num(p.amount_toman)}</b> <span class="cell-sub">تومان</span></td>
+        <td>${paymentBadge(p.status)}</td>
+        <td dir="ltr">${esc(p.ref_id || p.authority || '—')}</td>
+        <td class="nowrap">${fmtDate(p.paid_at || p.created_at)}</td>
+      </tr>`).join('') || '<tr><td colspan="6"><div class="empty">تراکنشی پیدا نشد.</div></td></tr>';
+  };
+  draw();
+  $('#payment-search').addEventListener('input', draw);
+  $('#payment-status').addEventListener('change', draw);
+  $('#payment-export').addEventListener('click', () => {
+    const rows = [['کاربر', 'موبایل', 'دوره', 'مبلغ (تومان)', 'وضعیت', 'کد پیگیری', 'تاریخ']];
+    visiblePayments.forEach((p) => rows.push([
+      p.user?.full_name || '', p.user?.mobile || '', p.course?.title || '', p.amount_toman,
+      p.status, p.ref_id || p.authority || '', fmtDate(p.paid_at || p.created_at),
+    ]));
+    downloadCsv(`faraz-payments-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+    toast('خروجی پرداخت‌ها آماده شد.');
+  });
+}
+
+function drawRevenueChart(rows) {
+  const ctx = $('#revenue-chart');
+  if (!ctx || !window.Chart) return;
+  state.charts.revenue = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: rows.map((row) => shortDate(row.date)),
+      datasets: [{ label: 'درآمد (تومان)', data: rows.map((row) => Math.round(Number(row.amount_rial || 0) / 10)), backgroundColor: 'rgba(22,169,122,.72)', borderRadius: 8, maxBarThickness: 34 }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (item) => `${num(item.raw)} تومان` } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: '#7d89a6', font: { family: 'Yekan', size: 10 } } },
+        y: { beginAtZero: true, grid: { color: '#eef2fa' }, ticks: { color: '#7d89a6', font: { family: 'Yekan', size: 10 }, callback: (value) => num(value) } },
+      },
+    },
+  });
+}
+
+/* --------------------------------------------------------- notifications */
+const NOTIFICATION_CATEGORIES = [
+  ['system', 'سیستمی'], ['report', 'گزارش شهری'], ['job', 'فرصت شغلی'],
+  ['idea', 'ایده'], ['news', 'خبر'], ['competition', 'مسابقه'],
+];
+
+async function renderNotifications() {
+  loadingPage();
+  const result = await api('/admin/notifications?page_size=100');
+  const items = result.items || [];
+  $('#page').innerHTML = `
+    <div class="panel">
+      <div class="panel-head"><div><h3>ارسال اعلان</h3><p>پیام برای همه، یک نقش یا یک کاربر مشخص</p></div></div>
+      <div class="panel-body">
+        <div class="form-grid">
+          <div class="form-field full"><label>عنوان</label><input id="notif-title" placeholder="عنوان اعلان" /></div>
+          <div class="form-field full"><label>متن</label><textarea id="notif-body" placeholder="متن پیام..."></textarea></div>
+          <div class="form-field"><label>دسته</label><select id="notif-category">${NOTIFICATION_CATEGORIES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+          <div class="form-field"><label>مخاطب</label><select id="notif-audience"><option value="all">همه کاربران فعال</option><option value="role">یک نقش</option><option value="user">یک کاربر</option></select></div>
+          <div class="form-field"><label>نقش</label><select id="notif-role"><option value="user">کاربر</option><option value="content_manager">مدیر محتوا</option><option value="municipal_operator">اپراتور شهری</option><option value="administrator">مدیر کل</option></select></div>
+          <div class="form-field"><label>موبایل کاربر</label><input id="notif-mobile" dir="ltr" placeholder="0912..." /></div>
+          <div class="form-field full"><button class="btn btn-primary" id="notif-send">ارسال اعلان</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div><h3>اعلان‌های اخیر</h3><p>آخرین پیام‌های ارسال‌شده</p></div><span class="badge gray" id="notif-total">${num(result.total)} اعلان</span></div>
+      <div class="toolbar"><div class="search"><input id="notif-search" placeholder="جستجوی کاربر، عنوان یا متن اعلان..." /></div><select id="notif-filter"><option value="all">همه دسته‌ها</option>${NOTIFICATION_CATEGORIES.map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select></div>
+      <div class="table-wrap"><table><thead><tr><th>کاربر</th><th>عنوان</th><th>دسته</th><th>وضعیت</th><th>تاریخ</th></tr></thead><tbody id="notif-body-table"></tbody></table></div>
+    </div>`;
+  const roleField = $('#notif-role').parentElement;
+  const mobileField = $('#notif-mobile').parentElement;
+  const syncAudience = () => {
+    const audience = $('#notif-audience').value;
+    roleField.style.display = audience === 'role' ? '' : 'none';
+    mobileField.style.display = audience === 'user' ? '' : 'none';
+  };
+  $('#notif-audience').addEventListener('change', syncAudience);
+  syncAudience();
+  const categoryLabel = (value) => (NOTIFICATION_CATEGORIES.find(([key]) => key === value) || [value, value])[1];
+  let visibleItems = items;
+  const drawHistory = () => {
+    const search = $('#notif-search').value.trim().toLowerCase();
+    const category = $('#notif-filter').value;
+    visibleItems = items.filter((item) => {
+      const text = `${item.user?.full_name || ''} ${item.user?.mobile || ''} ${item.title || ''} ${item.body || ''}`.toLowerCase();
+      return (!search || text.includes(search)) && (category === 'all' || item.category === category);
+    });
+    $('#notif-total').textContent = `${num(visibleItems.length)} از ${num(result.total)} اعلان`;
+    $('#notif-body-table').innerHTML = visibleItems.map((n) => `
+      <tr><td><div class="cell-title">${esc(n.user?.full_name || '—')}</div><div class="cell-sub" dir="ltr">${esc(n.user?.mobile || '')}</div></td><td><div class="cell-title">${esc(n.title)}</div><div class="cell-sub">${esc(n.body || '')}</div></td><td>${esc(categoryLabel(n.category))}</td><td>${n.read ? '<span class="badge gray">خوانده‌شده</span>' : '<span class="badge blue">نخوانده</span>'}</td><td class="nowrap">${fmtDate(n.created_at)}</td></tr>`).join('') || '<tr><td colspan="5"><div class="empty">اعلانی با این فیلتر پیدا نشد.</div></td></tr>';
+  };
+  drawHistory();
+  $('#notif-search').addEventListener('input', drawHistory);
+  $('#notif-filter').addEventListener('change', drawHistory);
+  $('#notif-send').addEventListener('click', async () => {
+    const title = $('#notif-title').value.trim();
+    const body = $('#notif-body').value.trim();
+    if (!title || !body) { toast('عنوان و متن اعلان الزامی است.', 'error'); return; }
+    const button = $('#notif-send');
+    button.disabled = true; button.textContent = 'در حال ارسال...';
+    try {
+      const response = await api('/admin/notifications', {
+        method: 'POST',
+        body: JSON.stringify({
+          title, body,
+          category: $('#notif-category').value,
+          audience: $('#notif-audience').value,
+          role: $('#notif-role').value,
+          mobile: $('#notif-mobile').value.trim() || null,
+        }),
+      });
+      toast(`اعلان برای ${num(response.recipients)} کاربر ارسال شد.`);
+      await renderNotifications();
+    } catch (error) {
+      toast(error.message, 'error');
+    } finally {
+      button.disabled = false; button.textContent = 'ارسال اعلان';
+    }
   });
 }
 

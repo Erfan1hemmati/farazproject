@@ -397,6 +397,18 @@ class _FeaturedCourse extends StatelessWidget {
                             color: Colors.white70,
                           ),
                         ),
+                        const SizedBox(width: 9),
+                        const Icon(Icons.menu_book_rounded,
+                            size: 13, color: Colors.white70),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${faNum(course.lessons.length)} درس',
+                          style: const TextStyle(
+                            fontFamily: 'Yekan',
+                            fontSize: 10,
+                            color: Colors.white70,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -432,6 +444,16 @@ class _FeaturedCourse extends StatelessWidget {
                           ),
                         ),
                         const Spacer(),
+                        TagPill(
+                            label: course.isFree || course.priceToman <= 0
+                                ? 'رایگان'
+                                : '${faNum(course.priceToman)} تومان',
+                            color: course.isFree
+                                ? BrandColors.success
+                                : BrandColors.warning,
+                            compact: true,
+                            filled: true),
+                        const SizedBox(width: 6),
                         TagPill(
                             label: course.category,
                             color: Colors.white,
@@ -474,6 +496,8 @@ class _CourseTile extends StatelessWidget {
                 Row(
                   children: [
                     TagPill(label: course.category, compact: true),
+                    const SizedBox(width: 5),
+                    TagPill(label: course.level, compact: true),
                     const Spacer(),
                     Icon(Icons.arrow_forward_ios_rounded,
                         size: 11, color: c.textTertiary),
@@ -503,8 +527,17 @@ class _CourseTile extends StatelessWidget {
                 Row(
                   children: [
                     RatingStars(rating: course.rating, size: 11),
-                    const SizedBox(width: 8),
-                    _metaDot(c),
+                    const SizedBox(width: 6),
+                    Icon(Icons.menu_book_rounded,
+                        size: 11, color: c.textTertiary),
+                    const SizedBox(width: 2),
+                    Text(
+                      '${faNum(course.lessons.length)} درس',
+                      style: TextStyle(
+                          fontSize: 9,
+                          color: c.textTertiary,
+                          fontFamily: 'Yekan'),
+                    ),
                     const SizedBox(width: 6),
                     Icon(Icons.schedule_rounded,
                         size: 12, color: c.textTertiary),
@@ -518,10 +551,13 @@ class _CourseTile extends StatelessWidget {
                     ),
                     const Spacer(),
                     Text(
-                      course.level,
+                      course.isFree || course.priceToman <= 0
+                          ? 'رایگان'
+                          : '${faNum(course.priceToman)} تومان',
                       style: TextStyle(
                           fontSize: 9.5,
-                          color: c.textTertiary,
+                          fontWeight: FontWeight.w700,
+                          color: course.isFree ? c.success : c.primary,
                           fontFamily: 'Yekan'),
                     ),
                   ],
@@ -544,13 +580,6 @@ class _CourseTile extends StatelessWidget {
       ),
     );
   }
-
-  Widget _metaDot(AppColorsX c) => Container(
-        width: 3,
-        height: 3,
-        decoration:
-            BoxDecoration(color: c.textTertiary, shape: BoxShape.circle),
-      );
 }
 
 class _ArticlesTab extends ConsumerStatefulWidget {

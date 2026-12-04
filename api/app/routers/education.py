@@ -79,6 +79,11 @@ async def enroll(course_id: str, user: CurrentUser, db: DbSession) -> s.OkOut:
     ).scalar_one_or_none()
     if existing is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="قبلاً در این دوره ثبت‌نام کرده‌ای.")
+    if course.price_toman > 0:
+        raise HTTPException(
+            status.HTTP_402_PAYMENT_REQUIRED,
+            detail="این دوره پولی است؛ برای ثبت‌نام باید پرداخت را از درگاه زرین‌پال انجام دهی.",
+        )
     db.add(m.CourseEnrollment(course_id=course_id, user_id=user.id))
     course.students_count += 1
     db.add(

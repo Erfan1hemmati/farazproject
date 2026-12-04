@@ -107,15 +107,12 @@ class AppImage extends StatelessWidget {
     return Container(
       width: width,
       height: height,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: [Color(0xFF16306B), Color(0xFF123A75)],
-        ),
+      color: c.isDark ? const Color(0xFF202024) : const Color(0xFFE9EDF3),
+      child: Icon(
+        Icons.broken_image_outlined,
+        color: c.isDark ? const Color(0xFF6F7686) : const Color(0xFF9AA3B2),
+        size: 30,
       ),
-      child: Icon(placeholderIcon,
-          color: Colors.white.withValues(alpha: 0.35), size: 30),
     );
   }
 }

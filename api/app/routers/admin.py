@@ -14,13 +14,14 @@ from typing import Annotated
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.orm import selectinload
 
 from app import models as m
 from app.core.config import settings
 from app.core.database import utcnow
 from app.core.deps import DbSession, require_roles
-from app.core.security import create_access_token
+from app.core.security import create_access_token, normalize_mobile
 from app.serializers import idea_out, job_out, user_out
 from app.services.realtime import push_notification
 
@@ -80,12 +81,24 @@ def _idea_dict(idea: m.Idea, author: m.User | None) -> dict:
 
 
 def _course_dict(course: m.Course) -> dict:
+    lessons = [
+        {
+            "id": lesson.id,
+            "title": lesson.title,
+            "description": lesson.description,
+            "video_url": lesson.video_url,
+            "duration_minutes": lesson.duration_minutes,
+            "is_preview": lesson.is_preview,
+        }
+        for lesson in (course.lessons or [])
+    ]
     return {
         "id": course.id,
         "title": course.title,
         "category": course.category,
         "instructor": course.instructor,
         "instructor_bio": course.instructor_bio,
+        "instructor_avatar_url": course.instructor_avatar_url,
         "duration_minutes": course.duration_minutes,
         "level": course.level,
         "rating": course.rating,
@@ -94,8 +107,10 @@ def _course_dict(course: m.Course) -> dict:
         "description": course.description,
         "objectives": list(course.objectives or []),
         "price_label": course.price_label,
+        "price_toman": course.price_toman,
         "is_free": course.is_free,
         "is_active": course.is_active,
+        "lessons": lessons,
         "created_at": course.created_at,
     }
 
@@ -229,6 +244,34 @@ async def admin_stats(admin: AdminUser, db: DbSession):
     report_status = dict(
         (await db.execute(select(m.CityReport.status, func.count()).group_by(m.CityReport.status))).all()
     )
+    today_start = datetime.combine(utcnow().date(), datetime.min.time())
+    month_start = today_start.replace(day=1)
+    paid = m.CoursePayment.status == "paid"
+    revenue_today = int(
+        (
+            await db.execute(
+                select(func.coalesce(func.sum(m.CoursePayment.amount_rial), 0)).where(
+                    paid, m.CoursePayment.paid_at >= today_start
+                )
+            )
+        ).scalar_one()
+    )
+    revenue_month = int(
+        (
+            await db.execute(
+                select(func.coalesce(func.sum(m.CoursePayment.amount_rial), 0)).where(
+                    paid, m.CoursePayment.paid_at >= month_start
+                )
+            )
+        ).scalar_one()
+    )
+    revenue_total = int(
+        (
+            await db.execute(
+                select(func.coalesce(func.sum(m.CoursePayment.amount_rial), 0)).where(paid)
+            )
+        ).scalar_one()
+    )
 
     async def series(model, date_col):
         start = utcnow().date() - timedelta(days=6)
@@ -260,6 +303,12 @@ async def admin_stats(admin: AdminUser, db: DbSession):
     ).all()
     return {
         "totals": totals,
+        "payments": {
+            "revenue_toman": revenue_total // 10,
+            "revenue_total_toman": revenue_total // 10,
+            "revenue_today_toman": revenue_today // 10,
+            "revenue_month_toman": revenue_month // 10,
+        },
         "roles": roles,
         "report_status": report_status,
         "signups": await series(m.User, m.User.created_at),
@@ -604,6 +653,14 @@ async def update_idea(idea_id: str, payload: AdminIdeaUpdateIn, admin: AdminUser
 
 
 # --------------------------------------------------------------- education
+class AdminLessonIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = ""
+    video_url: str | None = None
+    duration_minutes: int = 0
+    is_preview: bool = False
+
+
 class AdminCourseIn(BaseModel):
     title: str = Field(min_length=2, max_length=200)
     category: str = ""
@@ -618,8 +675,10 @@ class AdminCourseIn(BaseModel):
     description: str = ""
     objectives: list[str] = []
     price_label: str = "رایگان"
+    price_toman: int = 0
     is_free: bool = True
     is_active: bool = True
+    lessons: list[AdminLessonIn] | None = None
 
 
 @router.get("/courses")
@@ -631,7 +690,7 @@ async def list_courses(
     search: str | None = None,
     active: bool | None = None,
 ):
-    query = select(m.Course)
+    query = select(m.Course).options(selectinload(m.Course.lessons))
     if search:
         like = f"%{search.strip()}%"
         query = query.where(or_(m.Course.title.ilike(like), m.Course.instructor.ilike(like)))
@@ -652,13 +711,44 @@ async def list_courses(
     }
 
 
+async def _replace_lessons(db: DbSession, course_id: str, lessons: list[AdminLessonIn]) -> None:
+    await db.execute(delete(m.Lesson).where(m.Lesson.course_id == course_id))
+    for index, lesson in enumerate(lessons):
+        db.add(
+            m.Lesson(
+                course_id=course_id,
+                title=lesson.title.strip(),
+                description=lesson.description.strip(),
+                video_url=(lesson.video_url or "").strip() or None,
+                duration_minutes=max(0, lesson.duration_minutes),
+                order_index=index,
+                is_preview=lesson.is_preview,
+            )
+        )
+
+
+async def _load_course(db: DbSession, course_id: str) -> m.Course:
+    return (
+        await db.execute(
+            select(m.Course)
+            .where(m.Course.id == course_id)
+            .options(selectinload(m.Course.lessons))
+        )
+    ).scalar_one()
+
+
 @router.post("/courses", status_code=status.HTTP_201_CREATED)
 async def create_course(payload: AdminCourseIn, admin: AdminUser, db: DbSession):
-    course = m.Course(**payload.model_dump())
+    data = payload.model_dump(exclude={"lessons"})
+    course = m.Course(**data)
+    course.is_free = course.price_toman <= 0
+    if course.price_toman > 0 and (not course.price_label or course.price_label == "رایگان"):
+        course.price_label = f"{course.price_toman:,} تومان"
     db.add(course)
+    await db.flush()
+    await _replace_lessons(db, course.id, payload.lessons or [])
     await db.commit()
-    await db.refresh(course)
-    return _course_dict(course)
+    return _course_dict(await _load_course(db, course.id))
 
 
 @router.patch("/courses/{course_id}")
@@ -666,11 +756,16 @@ async def update_course(course_id: str, payload: AdminCourseIn, admin: AdminUser
     course = await db.get(m.Course, course_id)
     if course is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="دوره یافت نشد.")
-    for key, value in payload.model_dump().items():
+    for key, value in payload.model_dump(exclude={"lessons"}, exclude_unset=True).items():
         setattr(course, key, value)
+    if payload.price_toman is not None:
+        course.is_free = course.price_toman <= 0
+        if course.price_toman > 0 and (not course.price_label or course.price_label == "رایگان"):
+            course.price_label = f"{course.price_toman:,} تومان"
+    if payload.lessons is not None:
+        await _replace_lessons(db, course_id, payload.lessons)
     await db.commit()
-    await db.refresh(course)
-    return _course_dict(course)
+    return _course_dict(await _load_course(db, course_id))
 
 
 @router.delete("/courses/{course_id}")
@@ -891,3 +986,248 @@ async def delete_source(source_id: str, admin: AdminUser, db: DbSession):
     await db.delete(source)
     await db.commit()
     return {"ok": True}
+
+
+# --------------------------------------------------------------- payments
+def _payment_dict(payment: m.CoursePayment, user: m.User | None, course: m.Course | None) -> dict:
+    return {
+        "id": payment.id,
+        "status": payment.status,
+        "gateway": payment.gateway,
+        "amount_rial": payment.amount_rial,
+        "amount_toman": payment.amount_rial // 10,
+        "authority": payment.authority,
+        "ref_id": payment.ref_id,
+        "created_at": payment.created_at,
+        "paid_at": payment.paid_at,
+        "user": _user_dict(user) if user else None,
+        "course": {"id": course.id, "title": course.title} if course else None,
+    }
+
+
+@router.get("/payments")
+async def list_payments(
+    admin: AdminUser,
+    db: DbSession,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    status_filter: str | None = Query(None, alias="status"),
+    search: str | None = None,
+):
+    query = (
+        select(m.CoursePayment, m.User, m.Course)
+        .join(m.User, m.User.id == m.CoursePayment.user_id)
+        .join(m.Course, m.Course.id == m.CoursePayment.course_id)
+    )
+    if status_filter and status_filter != "all":
+        query = query.where(m.CoursePayment.status == status_filter)
+    if search:
+        like = f"%{search.strip()}%"
+        query = query.where(
+            or_(
+                m.User.first_name.ilike(like),
+                m.User.last_name.ilike(like),
+                m.User.mobile.ilike(like),
+                m.Course.title.ilike(like),
+            )
+        )
+    total = int((await db.execute(select(func.count()).select_from(query.subquery()))).scalar_one())
+    rows = (
+        await db.execute(
+            query.order_by(m.CoursePayment.created_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).all()
+    revenue = int(
+        (
+            await db.execute(
+                select(func.coalesce(func.sum(m.CoursePayment.amount_rial), 0)).where(
+                    m.CoursePayment.status == "paid"
+                )
+            )
+        ).scalar_one()
+    )
+    paid_count = int(
+        (
+            await db.execute(
+                select(func.count()).select_from(m.CoursePayment).where(
+                    m.CoursePayment.status == "paid"
+                )
+            )
+        ).scalar_one()
+    )
+    pending_count = int(
+        (
+            await db.execute(
+                select(func.count()).select_from(m.CoursePayment).where(
+                    m.CoursePayment.status == "pending"
+                )
+            )
+        ).scalar_one()
+    )
+    today_start = datetime.combine(utcnow().date(), datetime.min.time())
+    month_start = today_start.replace(day=1)
+    revenue_today = int(
+        (
+            await db.execute(
+                select(func.coalesce(func.sum(m.CoursePayment.amount_rial), 0)).where(
+                    m.CoursePayment.status == "paid",
+                    m.CoursePayment.paid_at >= today_start,
+                )
+            )
+        ).scalar_one()
+    )
+    revenue_month = int(
+        (
+            await db.execute(
+                select(func.coalesce(func.sum(m.CoursePayment.amount_rial), 0)).where(
+                    m.CoursePayment.status == "paid",
+                    m.CoursePayment.paid_at >= month_start,
+                )
+            )
+        ).scalar_one()
+    )
+    start = utcnow().date() - timedelta(days=6)
+    revenue_rows = (
+        await db.execute(
+            select(func.date(m.CoursePayment.paid_at), func.sum(m.CoursePayment.amount_rial))
+            .where(
+                m.CoursePayment.status == "paid",
+                m.CoursePayment.paid_at >= datetime.combine(start, datetime.min.time()),
+            )
+            .group_by(func.date(m.CoursePayment.paid_at))
+        )
+    ).all()
+    revenue_found = {str(day): int(amount or 0) for day, amount in revenue_rows}
+    revenue_series = [
+        {"date": str(start + timedelta(days=i)), "amount_rial": revenue_found.get(str(start + timedelta(days=i)), 0)}
+        for i in range(7)
+    ]
+    course_rows = (
+        await db.execute(
+            select(
+                m.Course.id,
+                m.Course.title,
+                func.count(m.CoursePayment.id),
+                func.sum(m.CoursePayment.amount_rial),
+            )
+            .join(m.CoursePayment, m.CoursePayment.course_id == m.Course.id)
+            .where(m.CoursePayment.status == "paid")
+            .group_by(m.Course.id, m.Course.title)
+            .order_by(func.sum(m.CoursePayment.amount_rial).desc())
+            .limit(5)
+        )
+    ).all()
+    return {
+        "items": [_payment_dict(p, u, c) for p, u, c in rows],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "has_more": page * page_size < total,
+        "revenue_series": revenue_series,
+        "top_courses": [
+            {
+                "id": course_id,
+                "title": title,
+                "paid_count": int(count or 0),
+                "revenue_rial": int(amount or 0),
+                "revenue_toman": int(amount or 0) // 10,
+            }
+            for course_id, title, count, amount in course_rows
+        ],
+        "summary": {
+            "revenue_rial": revenue,
+            "revenue_toman": revenue // 10,
+            "revenue_today_rial": revenue_today,
+            "revenue_today_toman": revenue_today // 10,
+            "revenue_month_rial": revenue_month,
+            "revenue_month_toman": revenue_month // 10,
+            "avg_ticket_toman": (revenue // paid_count // 10) if paid_count else 0,
+            "paid_count": paid_count,
+            "pending_count": pending_count,
+        },
+    }
+
+
+# ---------------------------------------------------------- notifications
+class AdminBroadcastIn(BaseModel):
+    title: str = Field(min_length=2, max_length=200)
+    body: str = Field(min_length=1, max_length=2000)
+    category: str = "system"
+    audience: str = "all"
+    role: str | None = None
+    mobile: str | None = None
+
+
+@router.post("/notifications")
+async def broadcast_notification(payload: AdminBroadcastIn, admin: AdminUser, db: DbSession):
+    query = select(m.User).where(m.User.deleted_at.is_(None), m.User.is_active.is_(True))
+    if payload.audience == "role":
+        if not payload.role or payload.role not in VALID_ROLES:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="نقش انتخابی معتبر نیست.")
+        query = query.where(m.User.role == payload.role)
+    elif payload.audience == "user":
+        mobile = normalize_mobile(payload.mobile or "")
+        if not mobile:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="شماره موبایل را وارد کن.")
+        query = query.where(m.User.mobile == mobile)
+    users = (await db.execute(query)).scalars().all()
+    if not users:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="کاربری برای دریافت اعلان پیدا نشد.")
+    for user in users:
+        db.add(
+            m.Notification(
+                user_id=user.id,
+                title=payload.title.strip(),
+                body=payload.body.strip(),
+                category=payload.category.strip() or "system",
+            )
+        )
+    await db.commit()
+    for user in users:
+        asyncio.create_task(
+            push_notification(
+                user.id,
+                payload.title.strip(),
+                payload.body.strip(),
+                payload.category.strip() or "system",
+            )
+        )
+    return {"ok": True, "recipients": len(users)}
+
+
+@router.get("/notifications")
+async def list_notifications(
+    admin: AdminUser,
+    db: DbSession,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+):
+    query = select(m.Notification, m.User).join(m.User, m.User.id == m.Notification.user_id)
+    total = int((await db.execute(select(func.count()).select_from(query.subquery()))).scalar_one())
+    rows = (
+        await db.execute(
+            query.order_by(m.Notification.created_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).all()
+    return {
+        "items": [
+            {
+                "id": n.id,
+                "title": n.title,
+                "body": n.body,
+                "category": n.category,
+                "read": n.read,
+                "created_at": n.created_at,
+                "user": _user_dict(u),
+            }
+            for n, u in rows
+        ],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "has_more": page * page_size < total,
+    }

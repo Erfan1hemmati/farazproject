@@ -11,6 +11,7 @@ import '../../core/widgets/inputs.dart';
 import '../../core/widgets/pills.dart';
 import '../../core/widgets/states.dart';
 import '../../shared/models/models.dart';
+import '../../shared/ads/tapsell_native_ad.dart';
 import '../../shared/providers/news_providers.dart';
 import '../../shared/widgets/content_cards.dart';
 
@@ -172,13 +173,18 @@ class _NewsScreenState extends ConsumerState<NewsScreen> {
                           ],
                         ),
                         const SizedBox(height: 10),
-                        for (final item in rest) ...[
+                        for (var i = 0; i < rest.length; i++) ...[
                           NewsCard(
-                            news: item,
+                            news: rest[i],
                             mini: true,
-                            onTap: () => context.push('/news/${item.id}'),
+                            onTap: () => context.push('/news/${rest[i].id}'),
                           ),
                           const SizedBox(height: 10),
+                          if (!searching && i == 1) ...[
+                            const TapsellNativeAdBanner(
+                                key: ValueKey('news-ad')),
+                            const SizedBox(height: 12),
+                          ],
                         ],
                         if (state.hasMore)
                           const Padding(

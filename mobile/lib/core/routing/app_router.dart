@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../features/ai/ai_screen.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/otp_screen.dart';
 import '../../features/auth/register_screen.dart';
@@ -28,6 +27,7 @@ import '../../features/profile/profile_lists_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/profile/settings_screen.dart';
 import '../../features/search/global_search_screen.dart';
+import '../../features/transport/live_bus_map_screen.dart';
 import '../../features/splash/splash_screen.dart';
 import '../../shared/providers/app_providers.dart';
 import 'app_shell.dart';
@@ -127,12 +127,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/city', builder: (_, __) => const CityScreen()),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(path: '/ai', builder: (_, __) => const AiScreen()),
+              GoRoute(
+                  path: '/transport',
+                  builder: (_, __) => const LiveBusMapScreen()),
             ],
           ),
           StatefulShellBranch(
@@ -233,6 +230,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 _page(IdeaDetailScreen(id: state.pathParameters['id']!), state),
           ),
         ],
+      ),
+      GoRoute(
+        path: '/city',
+        pageBuilder: (_, state) => _page(const CityScreen(), state),
       ),
       GoRoute(
         path: '/city/report/new',

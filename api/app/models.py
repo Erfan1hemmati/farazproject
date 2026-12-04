@@ -132,6 +132,7 @@ class Course(IdMixin, TimestampMixin, Base):
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     objectives: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     price_label: Mapped[str] = mapped_column(String(60), default="رایگان", nullable=False)
+    price_toman: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_free: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
@@ -145,6 +146,8 @@ class Lesson(IdMixin, Base):
 
     course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    video_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     duration_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_preview: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -160,6 +163,19 @@ class CourseEnrollment(IdMixin, Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     progress: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class CoursePayment(IdMixin, TimestampMixin, Base):
+    __tablename__ = "course_payments"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    amount_rial: Mapped[int] = mapped_column(Integer, nullable=False)
+    authority: Mapped[str | None] = mapped_column(String(120), unique=True, index=True, nullable=True)
+    ref_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False, index=True)
+    gateway: Mapped[str] = mapped_column(String(30), default="zarinpal", nullable=False)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Article(IdMixin, Base):
@@ -398,6 +414,63 @@ class AiMessage(IdMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     conversation: Mapped[AiConversation] = relationship(back_populates="messages")
+
+
+class BusRoute(IdMixin, TimestampMixin, Base):
+    __tablename__ = "bus_routes"
+
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    number: Mapped[str] = mapped_column(String(60), unique=True, index=True, nullable=False)
+    color: Mapped[str] = mapped_column(String(20), default="#246BFE", nullable=False)
+    geometry: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    stops: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class Bus(IdMixin, TimestampMixin, Base):
+    __tablename__ = "buses"
+
+    license_plate: Mapped[str] = mapped_column(String(30), unique=True, index=True, nullable=False)
+    color: Mapped[str] = mapped_column(String(60), default="", nullable=False)
+    model: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    vehicle_identifier: Mapped[str] = mapped_column(String(80), unique=True, index=True, nullable=False)
+    route_id: Mapped[str] = mapped_column(
+        ForeignKey("bus_routes.id", ondelete="RESTRICT"), index=True, nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class BusDriver(IdMixin, TimestampMixin, Base):
+    __tablename__ = "bus_drivers"
+
+    full_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    driver_code: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)
+    phone: Mapped[str] = mapped_column(String(20), default="", nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    bus_id: Mapped[str] = mapped_column(
+        ForeignKey("buses.id", ondelete="RESTRICT"), unique=True, index=True, nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_simulated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    tracking_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    tracking_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_location_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    token_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class BusLocation(IdMixin, Base):
+    __tablename__ = "bus_locations"
+
+    driver_id: Mapped[str] = mapped_column(ForeignKey("bus_drivers.id", ondelete="CASCADE"), index=True)
+    bus_id: Mapped[str] = mapped_column(ForeignKey("buses.id", ondelete="CASCADE"), index=True)
+    latitude: Mapped[float] = mapped_column(Float, nullable=False)
+    longitude: Mapped[float] = mapped_column(Float, nullable=False)
+    accuracy: Mapped[float | None] = mapped_column(Float, nullable=True)
+    speed: Mapped[float | None] = mapped_column(Float, nullable=True)
+    heading: Mapped[float | None] = mapped_column(Float, nullable=True)
+    altitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
 ROLE_USER = "user"

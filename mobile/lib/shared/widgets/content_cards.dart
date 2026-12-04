@@ -353,6 +353,17 @@ class CourseCard extends StatelessWidget {
                   Row(
                     children: [
                       RatingStars(rating: course.rating),
+                      const SizedBox(width: 6),
+                      Icon(Icons.menu_book_rounded,
+                          size: 11, color: c.textTertiary),
+                      const SizedBox(width: 2),
+                      Text(
+                        '${faNum(course.lessons.length)} درس',
+                        style: TextStyle(
+                            fontSize: 9.5,
+                            color: c.textTertiary,
+                            fontFamily: 'Yekan'),
+                      ),
                       const Spacer(),
                       Icon(Icons.schedule_rounded,
                           size: 12, color: c.textTertiary),
@@ -415,6 +426,18 @@ class CourseCard extends StatelessWidget {
                 right: 9,
                 child: LevelBadge(level: course.level),
               ),
+              Positioned(
+                bottom: 9,
+                left: 9,
+                child: TagPill(
+                  label: course.isFree || course.priceToman <= 0
+                      ? 'رایگان'
+                      : '${faNum(course.priceToman)} تومان',
+                  color: course.isFree ? c.success : c.primary,
+                  compact: true,
+                  filled: true,
+                ),
+              ),
             ],
           ),
           Padding(
@@ -445,6 +468,17 @@ class CourseCard extends StatelessWidget {
                 Row(
                   children: [
                     RatingStars(rating: course.rating, size: 11),
+                    const SizedBox(width: 6),
+                    Icon(Icons.menu_book_rounded,
+                        size: 11, color: c.textTertiary),
+                    const SizedBox(width: 2),
+                    Text(
+                      '${faNum(course.lessons.length)} درس',
+                      style: TextStyle(
+                          fontSize: 9.5,
+                          color: c.textTertiary,
+                          fontFamily: 'Yekan'),
+                    ),
                     const Spacer(),
                     Icon(Icons.schedule_rounded,
                         size: 12, color: c.textTertiary),

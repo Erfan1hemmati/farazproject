@@ -11,6 +11,7 @@ import '../../core/widgets/misc.dart';
 import '../../core/widgets/page_scaffold.dart';
 import '../../core/widgets/pills.dart';
 import '../../core/widgets/states.dart';
+import '../../shared/ads/tapsell_native_ad.dart';
 import '../../shared/providers/jobs_providers.dart';
 import '../../shared/widgets/content_cards.dart';
 
@@ -216,13 +217,23 @@ class _EmploymentScreenState extends ConsumerState<EmploymentScreen> {
                       ],
                     );
                   }
+                  final showAd = state.items.length >= 3;
+                  final adIndex = showAd ? 2 : -1;
+                  final extra = showAd ? 1 : 0;
+                  final itemCount =
+                      state.items.length + extra + (state.loadingMore ? 1 : 0);
                   return ListView.separated(
                     controller: _scroll,
                     padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
-                    itemCount: state.items.length + (state.loadingMore ? 1 : 0),
+                    itemCount: itemCount,
                     separatorBuilder: (_, __) => const SizedBox(height: 11),
                     itemBuilder: (context, i) {
-                      if (i >= state.items.length) {
+                      if (showAd && i == adIndex) {
+                        return const TapsellNativeAdBanner(
+                          key: ValueKey('jobs-ad'),
+                        );
+                      }
+                      if (i >= state.items.length + extra) {
                         return const Padding(
                           padding: EdgeInsets.all(16),
                           child: Center(
@@ -235,7 +246,8 @@ class _EmploymentScreenState extends ConsumerState<EmploymentScreen> {
                           ),
                         );
                       }
-                      final job = state.items[i];
+                      final index = showAd && i > adIndex ? i - 1 : i;
+                      final job = state.items[index];
                       return JobCard(
                         job: job,
                         onTap: () => context.push('/employment/${job.id}'),
